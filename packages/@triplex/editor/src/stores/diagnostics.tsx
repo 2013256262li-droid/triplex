@@ -68,6 +68,8 @@ export const useDiagnostics = create<DiagnosticsState>((set) => ({
             state.selectedDiagnosticId === state.diagnostics[existingIndex].id
               ? newDiagnostic.id
               : state.selectedDiagnosticId,
+          isPanelOpen:
+            diagnostic.severity === "error" ? true : state.isPanelOpen,
         };
       }
 

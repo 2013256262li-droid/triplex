@@ -110,7 +110,7 @@ export function App({
             send("error", {
               message: err.message,
               source: component.path,
-              stack: err.message,
+              stack: err.stack,
               subtitle:
                 "The scene could not be rendered as there was an error parsing its module. Resolve the error and try again.",
               title: "Module Error",

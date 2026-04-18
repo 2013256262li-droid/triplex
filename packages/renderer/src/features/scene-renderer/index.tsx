@@ -58,7 +58,7 @@ export function SceneRenderer({
         send("error", {
           message: err.message,
           source: path,
-          stack: err.message,
+          stack: err.stack,
           subtitle:
             "An error was thrown when rendering the scene which could be from missing props, context, or a bug.",
           title: "Render Error",
