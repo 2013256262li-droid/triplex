@@ -72,17 +72,20 @@ function DiagnosticItem({
   }, [isSelected]);
 
   useEffect(() => {
-    if (isSelected && diagnostic.source && diagnostic.line && diagnostic.column) {
+    if (isSelected && diagnostic.source) {
+      const line = diagnostic.line ?? 1;
+      const column = diagnostic.column ?? 1;
+
       scene.focus({
-        column: diagnostic.column,
-        line: diagnostic.line,
+        column,
+        line,
         parentPath: diagnostic.source,
         path: diagnostic.source,
       });
 
       scene.jumpTo({
-        column: diagnostic.column,
-        line: diagnostic.line,
+        column,
+        line,
         path: diagnostic.source,
       });
 
