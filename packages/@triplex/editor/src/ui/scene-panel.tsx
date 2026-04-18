@@ -379,272 +379,316 @@ function VisibilityFilterButton() {
   );
 }
 
-function SelectAllButton() {
-  const { exportName, path } = useEditor();
-  const scene = useLazySubscription("/scene/:path/:exportName", {
-    exportName,
-    path,
-  });
-  const {
-    clearSelection,
-    getSelectedElements,
-    hasSelection,
-    selectElement,
-    visibleFilter,
-    getElementState,
-  } = useSceneElementState();
+    function matchesTextFilterForSelection(
+      filter: string | undefined,
+      element: JsxElementPositions,
+    ): boolean {
+      if (!filter) return true;
 
-  const allElements = useMemo(() => {
-    if (!scene) return [];
-
-    function flattenElements(
-      elements: JsxElementPositions[],
-    ): JsxElementPositions[] {
-      const result: JsxElementPositions[] = [];
-      for (const el of elements) {
-        result.push(el);
-        if (el.children.length > 0) {
-          result.push(...flattenElements(el.children));
-        }
+      const lowerFilter = filter.toLowerCase();
+      if (element.name.toLowerCase().includes(lowerFilter)) {
+        return true;
       }
-      return result;
+
+      return element.children.some((child) =>
+        matchesTextFilterForSelection(filter, child),
+      );
     }
 
-    return flattenElements(scene.sceneObjects);
-  }, [scene]);
+  function SelectAllButton({
+    textFilter,
+    currentSceneElements,
+  }: {
+    textFilter: string | undefined;
+    currentSceneElements: JsxElementPositions[];
+  }) {
+    const {
+      clearSelection,
+      getSelectedElements,
+      selectElement,
+      visibleFilter,
+      getElementState,
+    } = useSceneElementState();
 
-  const visibleElements = useMemo(() => {
-    return allElements.filter((element) => {
-      if (visibleFilter === "all") return true;
+    const allElements = useMemo(() => {
+      function flattenElements(
+        elements: JsxElementPositions[],
+      ): JsxElementPositions[] {
+        const result: JsxElementPositions[] = [];
+        for (const el of elements) {
+          result.push(el);
+          if (el.children.length > 0) {
+            result.push(...flattenElements(el.children));
+          }
+        }
+        return result;
+      }
 
-      const state = getElementState({
-        column: element.column,
-        line: element.line,
-        parentPath: element.parentPath,
-        path: element.parentPath,
+      return flattenElements(currentSceneElements);
+    }, [currentSceneElements]);
+
+    const visibleElements = useMemo(() => {
+      return allElements.filter((element) => {
+        if (visibleFilter === "all") return true;
+
+        const state = getElementState({
+          column: element.column,
+          line: element.line,
+          parentPath: element.parentPath,
+          path: element.parentPath,
+        });
+
+        if (visibleFilter === "visible") return !state.hidden;
+        if (visibleFilter === "hidden") return state.hidden;
+
+        return true;
       });
+    }, [allElements, visibleFilter, getElementState]);
 
-      if (visibleFilter === "visible") return !state.hidden;
-      if (visibleFilter === "hidden") return state.hidden;
+    const filteredElements = useMemo(() => {
+      return visibleElements.filter((element) =>
+        matchesTextFilterForSelection(textFilter, element),
+      );
+    }, [visibleElements, textFilter]);
 
-      return true;
-    });
-  }, [allElements, visibleFilter, getElementState]);
+    const selectedElements = getSelectedElements();
+    const selectedFilteredCount = selectedElements.filter((sel) =>
+      filteredElements.some(
+        (el) =>
+          el.column === sel.column &&
+          el.line === sel.line &&
+          el.parentPath === sel.parentPath,
+      ),
+    ).length;
 
-  const selectedElements = getSelectedElements();
-  const selectedVisibleCount = selectedElements.filter((sel) =>
-    visibleElements.some(
-      (el) =>
-        el.column === sel.column &&
-        el.line === sel.line &&
-        el.parentPath === sel.parentPath,
-    ),
-  ).length;
+    const allFilteredSelected =
+      filteredElements.length > 0 && selectedFilteredCount === filteredElements.length;
+    const someFilteredSelected = selectedFilteredCount > 0;
 
-  const allVisibleSelected =
-    visibleElements.length > 0 && selectedVisibleCount === visibleElements.length;
-  const someVisibleSelected = selectedVisibleCount > 0;
-
-  const handleSelectAll = () => {
-    if (allVisibleSelected) {
-      clearSelection();
-    } else {
-      visibleElements.forEach((element) => {
-        selectElement(
-          {
+    const handleSelectAll = () => {
+      if (allFilteredSelected) {
+        for (const element of filteredElements) {
+          const identifier = {
             column: element.column,
             line: element.line,
             parentPath: element.parentPath,
             path: element.parentPath,
-          },
-          "add",
-        );
-      });
-    }
-  };
-
-  if (visibleElements.length === 0) {
-    return null;
-  }
-
-  return (
-    <IconButton
-      actionId="scenepanel_select_all"
-      icon={CheckIcon}
-      isSelected={allVisibleSelected ? true : someVisibleSelected ? "partial" : false}
-      label={
-        allVisibleSelected
-          ? "Deselect All Visible Elements"
-          : "Select All Visible Elements"
-      }
-      onClick={handleSelectAll}
-      size="sm"
-    />
-  );
-}
-
-function SceneContents() {
-  const { enteredComponent, exitComponent, exportName, path, redo, undo } =
-    useEditor();
-  const [filter, setFilter] = useState<string | undefined>();
-  const clearSelection = useSceneElementState((store) => store.clearSelection);
-
-  useEffect(() => {
-    clearSelection();
-  }, [path, exportName, clearSelection]);
-
-  return (
-    <div className="flex h-full flex-shrink flex-col">
-      {import.meta.env.VITE_TRIPLEX_ENV === "test" && (
-        <div className="flex p-1">
-          <>
-            <IconButton
-              actionId="(UNSAFE_SKIP)"
-              icon={ArrowLeftIcon}
-              label="Undo"
-              onClick={undo}
-            />
-            <IconButton
-              actionId="(UNSAFE_SKIP)"
-              icon={ArrowRightIcon}
-              label="Redo"
-              onClick={redo}
-            />
-          </>
-        </div>
-      )}
-
-      <Suspense fallback={<PanelSkeleton />}>
-        <ComponentHeading />
-
-        <div className="-mt-0.5 mb-2.5 px-3">
-          <IDELink
-            actionId="scenepanel_component_source"
-            column={1}
-            line={1}
-            path={path}
-          >
-            View source
-          </IDELink>
-        </div>
-
-        <div className="h-[1px] flex-shrink-0 bg-neutral-800" />
-
-        <div className="flex py-2 pl-3 pr-2">
-          <StringInput
-            actionId="scenepanel_element_filter"
-            label="Filter elements..."
-            name="filter-elements"
-            onChange={setFilter}
-          />
-          <div className="w-1 flex-shrink-0" />
-          <Suspense fallback={null}>
-            <SelectAllButton />
-          </Suspense>
-          <div className="w-1 flex-shrink-0" />
-          <VisibilityFilterButton />
-          <div className="w-1 flex-shrink-0" />
-          {enteredComponent && (
-            <IconButton
-              actionId="scenepanel_component_exit"
-              className="-scale-x-100"
-              icon={ExitIcon}
-              label="Exit Selection"
-              onClick={exitComponent}
-            />
-          )}
-          <LiveEditPropsButton />
-          <AssetsDrawerButton />
-        </div>
-
-        <BatchActionsBar />
-
-        <ScrollContainer>
-          <ReactErrorBoundary
-            fallbackRender={(e) => (
-              <div
-                className="bg-red-500/10 py-1 text-center text-xs italic text-red-400"
-                title={e.error.message}
-              >
-                Error loading elements
-              </div>
-            )}
-            resetKeys={[path, exportName]}
-          >
-            <ElementActionProvider>
-              <JsxElements
-                exportName={exportName}
-                filter={filter}
-                level={1}
-                path={path}
-              />
-            </ElementActionProvider>
-          </ReactErrorBoundary>
-
-          <div className="h-1" />
-        </ScrollContainer>
-      </Suspense>
-    </div>
-  );
-}
-
-function LiveEditPropsButton() {
-  const { blur, focus } = useScene();
-  const { exportName, path, target } = useEditor();
-  const hasState = useSceneState((store) => store.hasState(path + exportName));
-  const isSelected = target?.column === -1 && target?.line === -1;
-
-  return (
-    <IconButton
-      actionId={
-        isSelected
-          ? "scene_component_controls_close"
-          : "scene_component_controls_open"
-      }
-      icon={Pencil2Icon}
-      isSelected={isSelected || (hasState ? "partial" : false)}
-      label={
-        isSelected ? "Close Component Controls" : "Open Component Controls"
-      }
-      onClick={() => {
-        if (isSelected) {
-          blur();
-        } else {
-          focus({ column: -1, line: -1, parentPath: "", path });
+          };
+          const { deselectElement } = useSceneElementState.getState();
+          deselectElement(identifier);
         }
-      }}
-    />
-  );
-}
+      } else {
+        for (const element of filteredElements) {
+          const identifier = {
+            column: element.column,
+            line: element.line,
+            parentPath: element.parentPath,
+            path: element.parentPath,
+          };
+          const { selectElement: select } = useSceneElementState.getState();
+          select(identifier, "add");
+        }
+      }
+    };
 
-function matchesFilter(
-  filter: string | undefined,
-  element: JsxElementPositions,
-) {
-  if (!filter || element.name.toLowerCase().includes(filter.toLowerCase())) {
-    return "exact";
+    if (filteredElements.length === 0) {
+      return null;
+    }
+
+    return (
+      <IconButton
+        actionId="scenepanel_select_all"
+        icon={CheckIcon}
+        isSelected={allFilteredSelected ? true : someFilteredSelected ? "partial" : false}
+        label={
+          allFilteredSelected
+            ? "Deselect All Visible Elements"
+            : "Select All Visible Elements"
+        }
+        onClick={handleSelectAll}
+        size="sm"
+      />
+    );
   }
 
-  const childMatches = element.children.some((child) =>
-    matchesFilter(filter, child),
-  );
+  function SceneContents() {
+    const { enteredComponent, exitComponent, exportName, path, redo, undo } =
+      useEditor();
+    const [filter, setFilter] = useState<string | undefined>();
+    const clearSelection = useSceneElementState((store) => store.clearSelection);
+    const cleanupStaleElements = useSceneElementState(
+      (store) => store.cleanupStaleElements,
+    );
+    const scene = useLazySubscription("/scene/:path/:exportName", {
+      exportName,
+      path,
+    });
 
-  if (childMatches) {
-    return "child";
+    useEffect(() => {
+      clearSelection();
+    }, [path, exportName, clearSelection]);
+
+    useEffect(() => {
+      if (scene) {
+        cleanupStaleElements(scene.sceneObjects);
+      }
+    }, [scene, cleanupStaleElements]);
+
+    return (
+      <div className="flex h-full flex-shrink flex-col">
+        {import.meta.env.VITE_TRIPLEX_ENV === "test" && (
+          <div className="flex p-1">
+            <>
+              <IconButton
+                actionId="(UNSAFE_SKIP)"
+                icon={ArrowLeftIcon}
+                label="Undo"
+                onClick={undo}
+              />
+              <IconButton
+                actionId="(UNSAFE_SKIP)"
+                icon={ArrowRightIcon}
+                label="Redo"
+                onClick={redo}
+              />
+            </>
+          </div>
+        )}
+
+        <Suspense fallback={<PanelSkeleton />}>
+          <ComponentHeading />
+
+          <div className="-mt-0.5 mb-2.5 px-3">
+            <IDELink
+              actionId="scenepanel_component_source"
+              column={1}
+              line={1}
+              path={path}
+            >
+              View source
+            </IDELink>
+          </div>
+
+          <div className="h-[1px] flex-shrink-0 bg-neutral-800" />
+
+          <div className="flex py-2 pl-3 pr-2">
+            <StringInput
+              actionId="scenepanel_element_filter"
+              label="Filter elements..."
+              name="filter-elements"
+              onChange={setFilter}
+            />
+            <div className="w-1 flex-shrink-0" />
+            {scene && (
+              <SelectAllButton
+                textFilter={filter}
+                currentSceneElements={scene.sceneObjects}
+              />
+            )}
+            <div className="w-1 flex-shrink-0" />
+            <VisibilityFilterButton />
+            <div className="w-1 flex-shrink-0" />
+            {enteredComponent && (
+              <IconButton
+                actionId="scenepanel_component_exit"
+                className="-scale-x-100"
+                icon={ExitIcon}
+                label="Exit Selection"
+                onClick={exitComponent}
+              />
+            )}
+            <LiveEditPropsButton />
+            <AssetsDrawerButton />
+          </div>
+
+          <BatchActionsBar />
+
+          <ScrollContainer>
+            <ReactErrorBoundary
+              fallbackRender={(e) => (
+                <div
+                  className="bg-red-500/10 py-1 text-center text-xs italic text-red-400"
+                  title={e.error.message}
+                >
+                  Error loading elements
+                </div>
+              )}
+              resetKeys={[path, exportName]}
+            >
+              <ElementActionProvider>
+                <JsxElements
+                  exportName={exportName}
+                  filter={filter}
+                  level={1}
+                  path={path}
+                />
+              </ElementActionProvider>
+            </ReactErrorBoundary>
+
+            <div className="h-1" />
+          </ScrollContainer>
+        </Suspense>
+      </div>
+    );
   }
 
-  return false;
-}
+  function LiveEditPropsButton() {
+    const { blur, focus } = useScene();
+    const { exportName, path, target } = useEditor();
+    const hasState = useSceneState((store) => store.hasState(path + exportName));
+    const isSelected = target?.column === -1 && target?.line === -1;
 
-function JsxElements({
-  exportName,
-  filter = "",
-  level,
-  path,
-}: {
-  exportName: string;
-  filter?: string;
-  level: number;
+    return (
+      <IconButton
+        actionId={
+          isSelected
+            ? "scene_component_controls_close"
+            : "scene_component_controls_open"
+        }
+        icon={Pencil2Icon}
+        isSelected={isSelected || (hasState ? "partial" : false)}
+        label={
+          isSelected ? "Close Component Controls" : "Open Component Controls"
+        }
+        onClick={() => {
+          if (isSelected) {
+            blur();
+          } else {
+            focus({ column: -1, line: -1, parentPath: "", path });
+          }
+        }}
+      />
+    );
+  }
+
+  function matchesFilter(
+    filter: string | undefined,
+    element: JsxElementPositions,
+  ) {
+    if (!filter || element.name.toLowerCase().includes(filter.toLowerCase())) {
+      return "exact";
+    }
+
+    const childMatches = element.children.some((child) =>
+      matchesFilter(filter, child),
+    );
+
+    if (childMatches) {
+      return "child";
+    }
+
+    return false;
+  }
+
+  function JsxElements({
+    exportName,
+    filter = "",
+    level,
+    path,
+  }: {
+    exportName: string;
+    filter?: string;
+    level: number;
   path: string;
 }) {
   const scene = useLazySubscription("/scene/:path/:exportName", {
@@ -830,6 +874,7 @@ function JsxElementButton({
   const { focus, jumpTo, navigateTo } = useScene();
   const { deleteComponent, move, target } = useEditor();
   const {
+    clearElementState,
     clearSelection,
     getElementState,
     getSelectedElements,
@@ -1083,13 +1128,19 @@ function JsxElementButton({
               color="inherit"
               icon={TrashIcon}
               label="Delete"
-              onClick={() =>
+              onClick={() => {
                 deleteComponent({
                   column: element.column,
                   line: element.line,
                   parentPath: element.parentPath,
-                })
-              }
+                });
+                clearElementState({
+                  column: element.column,
+                  line: element.line,
+                  parentPath: element.parentPath,
+                  path: element.parentPath,
+                });
+              }}
               size="sm"
               testId="delete"
             />
