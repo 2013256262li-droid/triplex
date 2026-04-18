@@ -220,6 +220,7 @@ function BatchActionsBar() {
 
 
 
+
   if (!hasSelection() || selectedCount === 0) {
     return null;
   }
@@ -980,29 +981,59 @@ function JsxElementButton({
       path: element.parentPath,
     };
 
-    if (mode === "checkbox") {
+    const isToggleMode =
+      mode === "checkbox" || e.ctrlKey || e.metaKey;
+    const isShiftMode = e.shiftKey && lastSelected;
+
+    if (isToggleMode) {
       e.stopPropagation();
+      const wasSelected = isElementSelected(elementIdentifier);
       selectElement(elementIdentifier, "toggle");
-    } else if (e.ctrlKey || e.metaKey) {
-      e.stopPropagation();
-      selectElement(elementIdentifier, "toggle");
-    } else if (e.shiftKey && lastSelected) {
+      const isNowSelected = !wasSelected;
+
+      if (isNowSelected) {
+        scene.focus({
+          column: element.column,
+          line: element.line,
+          parentPath: element.parentPath,
+          path: "path" in element ? element.path || "" : "",
+        });
+      } else {
+        const selectedElements = getSelectedElements();
+        if (selectedElements.length > 0) {
+          const lastSelectedEl = selectedElements[selectedElements.length - 1];
+          scene.focus({
+            column: lastSelectedEl.column,
+            line: lastSelectedEl.line,
+            parentPath: lastSelectedEl.parentPath,
+            path: lastSelectedEl.path,
+          });
+        } else {
+          scene.blur();
+        }
+      }
+    } else if (isShiftMode) {
       e.stopPropagation();
       selectElement(elementIdentifier, "add");
+      scene.focus({
+        column: element.column,
+        line: element.line,
+        parentPath: element.parentPath,
+        path: "path" in element ? element.path || "" : "",
+      });
     } else {
       const selectedCount = getSelectedElements().length;
       if (selectedCount > 1 && !multiSelected) {
         clearSelection();
       }
       selectElement(elementIdentifier, "replace");
+      scene.focus({
+        column: element.column,
+        line: element.line,
+        parentPath: element.parentPath,
+        path: "path" in element ? element.path || "" : "",
+      });
     }
-
-    scene.focus({
-      column: element.column,
-      line: element.line,
-      parentPath: element.parentPath,
-      path: "path" in element ? element.path || "" : "",
-    });
   };
 
   useEffect(() => {
