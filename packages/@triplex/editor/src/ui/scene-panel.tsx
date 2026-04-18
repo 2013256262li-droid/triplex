@@ -197,22 +197,28 @@ function AssetsDrawerButton() {
 }
 
 function BatchActionsBar() {
-  const { deleteComponent, target } = useEditor();
-  const { focus } = useScene();
-  const {
-    clearSelection,
-    getSelectedElements,
-    hasSelection,
-    hideSelectedElements,
+  const { target } = useEditor();
+      scene = useScene();
+        const {
+        ElementState,
+      clearSelection,
+      dElements,
+      on,
+      edElements,
     lockSelectedElements,
-    showSelectedElements,
-    toggleSelectedElementsHidden,
-    toggleSelectedElementsLocked,
-    unlockSelectedElements,
-  } = useSceneElementState();
+      ctedElements,
+        ctedElementsHidden,
+        ctedElementsLocked,
+        ctedElements,
+        ElementState();
+      
+    lectedElements = getSelectedElements();
+  const selec tedCount = selectedElements.length;
 
-  const selectedElements = getSelectedElements();
-  const selectedCount = selectedElements.length;
+
+
+
+
 
   if (!hasSelection() || selectedCount === 0) {
     return null;
@@ -220,16 +226,34 @@ function BatchActionsBar() {
 
   const handleDelete = () => {
     selectedElements.forEach((element) => {
-      deleteComponent({
+      fetch(
+        `http://localhost:${
+          window.triplex.env.ports.server
+        }/scene/${encodeURIComponent(element.parentPath)}/object/${
+          element.line
+        }/${element.column}/delete`,
+        { method: "POST" },
+      );
+      scene.deleteComponent({
+        column: element.column,
+        line: element.line,
+        path: element.parentPath,
+      });
+      clearElementState({
         column: element.column,
         line: element.line,
         parentPath: element.parentPath,
+        path: element.parentPath,
       });
     });
     clearSelection();
+    scene.blur();
   };
 
   const handleDuplicate = async () => {
+    let lastNewPos: { column: number; line: number } | null = null;
+  let lastParentPath: string | null = null;
+
     for (const element of selectedElements) {
       const response = await fetch(
         `http://localhost:${
@@ -242,13 +266,19 @@ function BatchActionsBar() {
 
       const pos = await response.json();
       if (pos && pos.column !== undefined && pos.line !== undefined) {
-        focus({
-          column: pos.column,
-          line: pos.line,
-          parentPath: element.parentPath,
-          path: element.path,
-        });
+        lastNewPos = pos;
+        lastParentPath = element.parentPath;
       }
+    }
+
+    if (lastNewPos && lastParentPath) {
+      const focusedObject = {
+        column: lastNewPos.column,
+        line: lastNewPos.line,
+        parentPath: lastParentPath,
+        path: lastParentPath,
+      };
+      scene.focus(focusedObject);
     }
   };
 
@@ -276,8 +306,8 @@ function BatchActionsBar() {
         actionId="scenepanel_batch_togglevisibility"
         icon={EyeOpenIcon}
         label="Toggle Visibility"
-        onClick={toggleSelectedElementsHidden}
-        size="xs"
+        onClick= {toggleSelectedElementsHidden}
+        s ize="xs"
       />
 
       <div className="w-px h-4 bg-neutral-700 mx-1" />
@@ -409,6 +439,8 @@ function VisibilityFilterButton() {
       visibleFilter,
       getElementState,
     } = useSceneElementState();
+    const { focus: setEditorFocus } = useEditor();
+    const scene = useScene();
 
     const allElements = useMemo(() => {
       function flattenElements(
@@ -477,6 +509,7 @@ function VisibilityFilterButton() {
           const { deselectElement } = useSceneElementState.getState();
           deselectElement(identifier);
         }
+        scene.blur();
       } else {
         for (const element of filteredElements) {
           const identifier = {
@@ -487,6 +520,17 @@ function VisibilityFilterButton() {
           };
           const { selectElement: select } = useSceneElementState.getState();
           select(identifier, "add");
+        }
+        if (filteredElements.length > 0) {
+          const lastElement = filteredElements[filteredElements.length - 1];
+          const focusedObject = {
+            column: lastElement.column,
+            line: lastElement.line,
+            parentPath: lastElement.parentPath,
+            path: lastElement.parentPath,
+          };
+          setEditorFocus(focusedObject);
+          scene.focus(focusedObject);
         }
       }
     };
@@ -871,8 +915,8 @@ function JsxElementButton({
   filter?: string;
   level: number;
 }) {
-  const { focus, jumpTo, navigateTo } = useScene();
-  const { deleteComponent, move, target } = useEditor();
+  const scene = useScene();
+  const { move, target } = useEditor();
   const {
     clearElementState,
     clearSelection,
@@ -953,7 +997,7 @@ function JsxElementButton({
       selectElement(elementIdentifier, "replace");
     }
 
-    focus({
+    scene.focus({
       column: element.column,
       line: element.line,
       parentPath: element.parentPath,
@@ -1057,7 +1101,15 @@ function JsxElementButton({
             "group relative flex cursor-default items-center gap-1 border-l-2 border-transparent px-3 py-1.5 text-left text-sm -outline-offset-1",
           ])}
           doublePressActionId="scenepanel_component_open"
-          onDoublePress={navigateTo}
+          onDoublePress={() => {
+            if (element.type === "custom" && element.path && element.exportName) {
+              scene.navigateTo({
+                encodedProps: "",
+                exportName: element.exportName,
+                path: element.path,
+              });
+            }
+          }}
           onMouseDown={(e) => handleSelection(e, "click")}
           pressActionId="scenepanel_element_focus"
           ref={ref}
@@ -1129,10 +1181,18 @@ function JsxElementButton({
               icon={TrashIcon}
               label="Delete"
               onClick={() => {
-                deleteComponent({
+                fetch(
+                  `http://localhost:${
+                    window.triplex.env.ports.server
+                  }/scene/${encodeURIComponent(element.parentPath)}/object/${
+                    element.line
+                  }/${element.column}/delete`,
+                  { method: "POST" },
+                );
+                scene.deleteComponent({
                   column: element.column,
                   line: element.line,
-                  parentPath: element.parentPath,
+                  path: element.parentPath,
                 });
                 clearElementState({
                   column: element.column,
@@ -1140,6 +1200,14 @@ function JsxElementButton({
                   parentPath: element.parentPath,
                   path: element.parentPath,
                 });
+                if (
+                  target &&
+                  target.column === element.column &&
+                  target.line === element.line &&
+                  target.parentPath === element.parentPath
+                ) {
+                  scene.blur();
+                }
               }}
               size="sm"
               testId="delete"
@@ -1150,7 +1218,7 @@ function JsxElementButton({
               icon={Crosshair1Icon}
               label="Jump To Element"
               onClick={() =>
-                jumpTo({
+                scene.jumpTo({
                   column: element.column,
                   line: element.line,
                   path: element.parentPath,
