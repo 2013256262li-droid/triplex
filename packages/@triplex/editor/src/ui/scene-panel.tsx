@@ -13,6 +13,7 @@ import {
   ArrowRightIcon,
   CaretDownIcon,
   CaretRightIcon,
+  CheckIcon,
   Crosshair1Icon,
   ExclamationTriangleIcon,
   ExitFullScreenIcon,
@@ -30,6 +31,7 @@ import { useScreenView, useTelemetry } from "@triplex/ux";
 import {
   Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -155,17 +157,17 @@ function ComponentHeading() {
           <IconButton
             actionId="scenepanel_docs_outsideproject"
             className="text-orange-400"
-                ExclamationTriangleIcon}
-                  arning: This component is outside of your declared project files. Click to learn more."
-                    ) =>
-                      plex.openLink(
-                    ://triplex.dev/docs/supporting/component-outside-of-project-files?meta=" +
-                    deURIComponent(
-                      .stringify({
-                      les: window.triplex.env.config.files.map((file) =>
-                      file.replace(window.triplex.env.config.cwd, ".."),
-                    ),
-                    path: scene?.path.replace(
+            icon={ExclamationTriangleIcon}
+            label="Warning: This component is outside of your declared project files. Click to learn more."
+            onClick={() =>
+              window.triplex.openLink(
+                "https://triplex.dev/docs/supporting/component-outside-of-project-files?meta=" +
+                  encodeURIComponent(
+                    JSON.stringify({
+                      files: window.triplex.env.config.files.map((file) =>
+                        file.replace(window.triplex.env.config.cwd, ".."),
+                      ),
+                      path: scene?.path.replace(
                         window.triplex.env.config.cwd,
                         "..",
                       ),
@@ -195,7 +197,7 @@ function AssetsDrawerButton() {
 }
 
 function BatchActionsBar() {
-  const { deleteComponent, duplicateSelection, target } = useEditor();
+  const { deleteComponent, target } = useEditor();
   const { focus } = useScene();
   const {
     clearSelection,
@@ -229,7 +231,6 @@ function BatchActionsBar() {
 
   const handleDuplicate = async () => {
     for (const element of selectedElements) {
-      const originalTarget = target;
       const response = await fetch(
         `http://localhost:${
           window.triplex.env.ports.server
@@ -258,7 +259,7 @@ function BatchActionsBar() {
       </span>
 
       <IconButton
-        actionId="scenepanel_batch_selectall"
+        actionId="scenepanel_batch_show"
         icon={EyeOpenIcon}
         label="Show Selected"
         onClick={showSelectedElements}
@@ -349,6 +350,17 @@ function VisibilityFilterButton() {
     }
   };
 
+  const getLabel = () => {
+    switch (visibleFilter) {
+      case "all":
+        return "Filter: All Elements";
+      case "visible":
+        return "Filter: Visible Only";
+      case "hidden":
+        return "Filter: Hidden Only";
+    }
+  };
+
   return (
     <IconButton
       actionId="scenepanel_filter_visibility"
@@ -360,8 +372,112 @@ function VisibilityFilterButton() {
             : EyeClosedIcon
       }
       isSelected={visibleFilter !== "all"}
-      label={`Filter: ${visibleFilter}`}
+      label={getLabel()}
       onClick={() => setVisibleFilter(nextFilter())}
+      size="sm"
+    />
+  );
+}
+
+function SelectAllButton() {
+  const { exportName, path } = useEditor();
+  const scene = useLazySubscription("/scene/:path/:exportName", {
+    exportName,
+    path,
+  });
+  const {
+    clearSelection,
+    getSelectedElements,
+    hasSelection,
+    selectElement,
+    visibleFilter,
+    getElementState,
+  } = useSceneElementState();
+
+  const allElements = useMemo(() => {
+    if (!scene) return [];
+
+    function flattenElements(
+      elements: JsxElementPositions[],
+    ): JsxElementPositions[] {
+      const result: JsxElementPositions[] = [];
+      for (const el of elements) {
+        result.push(el);
+        if (el.children.length > 0) {
+          result.push(...flattenElements(el.children));
+        }
+      }
+      return result;
+    }
+
+    return flattenElements(scene.sceneObjects);
+  }, [scene]);
+
+  const visibleElements = useMemo(() => {
+    return allElements.filter((element) => {
+      if (visibleFilter === "all") return true;
+
+      const state = getElementState({
+        column: element.column,
+        line: element.line,
+        parentPath: element.parentPath,
+        path: element.parentPath,
+      });
+
+      if (visibleFilter === "visible") return !state.hidden;
+      if (visibleFilter === "hidden") return state.hidden;
+
+      return true;
+    });
+  }, [allElements, visibleFilter, getElementState]);
+
+  const selectedElements = getSelectedElements();
+  const selectedVisibleCount = selectedElements.filter((sel) =>
+    visibleElements.some(
+      (el) =>
+        el.column === sel.column &&
+        el.line === sel.line &&
+        el.parentPath === sel.parentPath,
+    ),
+  ).length;
+
+  const allVisibleSelected =
+    visibleElements.length > 0 && selectedVisibleCount === visibleElements.length;
+  const someVisibleSelected = selectedVisibleCount > 0;
+
+  const handleSelectAll = () => {
+    if (allVisibleSelected) {
+      clearSelection();
+    } else {
+      visibleElements.forEach((element) => {
+        selectElement(
+          {
+            column: element.column,
+            line: element.line,
+            parentPath: element.parentPath,
+            path: element.parentPath,
+          },
+          "add",
+        );
+      });
+    }
+  };
+
+  if (visibleElements.length === 0) {
+    return null;
+  }
+
+  return (
+    <IconButton
+      actionId="scenepanel_select_all"
+      icon={CheckIcon}
+      isSelected={allVisibleSelected ? true : someVisibleSelected ? "partial" : false}
+      label={
+        allVisibleSelected
+          ? "Deselect All Visible Elements"
+          : "Select All Visible Elements"
+      }
+      onClick={handleSelectAll}
       size="sm"
     />
   );
@@ -421,6 +537,10 @@ function SceneContents() {
             name="filter-elements"
             onChange={setFilter}
           />
+          <div className="w-1 flex-shrink-0" />
+          <Suspense fallback={null}>
+            <SelectAllButton />
+          </Suspense>
           <div className="w-1 flex-shrink-0" />
           <VisibilityFilterButton />
           <div className="w-1 flex-shrink-0" />
@@ -561,6 +681,17 @@ function JsxElements({
     });
   }
 
+  function anyDescendantMatchesTextFilter(
+    element: JsxElementPositions,
+  ): boolean {
+    if (matchesFilter(filter, element)) {
+      return true;
+    }
+    return element.children.some((child) =>
+      anyDescendantMatchesTextFilter(child),
+    );
+  }
+
   if (!scene) {
     return null;
   }
@@ -568,11 +699,12 @@ function JsxElements({
   return (
     <>
       {scene.sceneObjects.map((element) => {
-        const shouldShow =
+        const matchesTextFilter = anyDescendantMatchesTextFilter(element);
+        const matchesVisibilityFilter =
           filterByVisibility(element) ||
           anyChildMatchesVisibility(element.children);
 
-        if (!shouldShow) {
+        if (!matchesTextFilter || !matchesVisibilityFilter) {
           return null;
         }
 
@@ -612,26 +744,14 @@ function SelectionCheckbox({
     >
       <div
         className={cn([
-          "w-3 h-3 border rounded-sm transition-colors",
+          "w-3 h-3 border rounded-sm transition-colors flex items-center justify-center",
           isSelected
             ? "bg-blue-500 border-blue-400"
             : "border-neutral-600 hover:border-neutral-400",
         ])}
       >
         {isSelected && (
-          <svg
-            className="w-3 h-3 text-white"
-            viewBox="0 0 12 12"
-            fill="none"
-          >
-            <path
-              d="M2 6L4.5 8.5L10 3"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <CheckIcon className="w-2.5 h-2.5 text-white" />
         )}
       </div>
     </div>
@@ -716,6 +836,7 @@ function JsxElementButton({
     isElementSelected,
     lastSelected,
     selectElement,
+    visibleFilter,
   } = useSceneElementState();
 
   const singleSelected =
