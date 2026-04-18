@@ -17,6 +17,10 @@ import {
   ExclamationTriangleIcon,
   ExitFullScreenIcon,
   ExitIcon,
+  EyeClosedIcon,
+  EyeOpenIcon,
+  LockClosedIcon,
+  LockOpen1Icon,
   Pencil2Icon,
   PlusIcon,
   TrashIcon,
@@ -41,6 +45,7 @@ import { useAssetsDrawer } from "../stores/assets-drawer";
 import { useCanvasStage } from "../stores/canvas-stage";
 import { useEditor } from "../stores/editor";
 import { useScene } from "../stores/scene";
+import { useSceneElementState } from "../stores/scene-element-state";
 import { useSceneState } from "../stores/scene-state";
 import {
   attachInstruction,
@@ -150,17 +155,17 @@ function ComponentHeading() {
           <IconButton
             actionId="scenepanel_docs_outsideproject"
             className="text-orange-400"
-            icon={ExclamationTriangleIcon}
-            label="Warning: This component is outside of your declared project files. Click to learn more."
-            onClick={() =>
-              window.triplex.openLink(
-                "https://triplex.dev/docs/supporting/component-outside-of-project-files?meta=" +
-                  encodeURIComponent(
-                    JSON.stringify({
-                      files: window.triplex.env.config.files.map((file) =>
-                        file.replace(window.triplex.env.config.cwd, ".."),
-                      ),
-                      path: scene?.path.replace(
+                ExclamationTriangleIcon}
+                  arning: This component is outside of your declared project files. Click to learn more."
+                    ) =>
+                      plex.openLink(
+                    ://triplex.dev/docs/supporting/component-outside-of-project-files?meta=" +
+                    deURIComponent(
+                      .stringify({
+                      les: window.triplex.env.config.files.map((file) =>
+                      file.replace(window.triplex.env.config.cwd, ".."),
+                    ),
+                    path: scene?.path.replace(
                         window.triplex.env.config.cwd,
                         "..",
                       ),
@@ -189,10 +194,188 @@ function AssetsDrawerButton() {
   );
 }
 
+function BatchActionsBar() {
+  const { deleteComponent, duplicateSelection, target } = useEditor();
+  const { focus } = useScene();
+  const {
+    clearSelection,
+    getSelectedElements,
+    hasSelection,
+    hideSelectedElements,
+    lockSelectedElements,
+    showSelectedElements,
+    toggleSelectedElementsHidden,
+    toggleSelectedElementsLocked,
+    unlockSelectedElements,
+  } = useSceneElementState();
+
+  const selectedElements = getSelectedElements();
+  const selectedCount = selectedElements.length;
+
+  if (!hasSelection() || selectedCount === 0) {
+    return null;
+  }
+
+  const handleDelete = () => {
+    selectedElements.forEach((element) => {
+      deleteComponent({
+        column: element.column,
+        line: element.line,
+        parentPath: element.parentPath,
+      });
+    });
+    clearSelection();
+  };
+
+  const handleDuplicate = async () => {
+    for (const element of selectedElements) {
+      const originalTarget = target;
+      const response = await fetch(
+        `http://localhost:${
+          window.triplex.env.ports.server
+        }/scene/${encodeURIComponent(element.path)}/object/${element.line}/${
+          element.column
+        }/duplicate`,
+        { method: "POST" },
+      );
+
+      const pos = await response.json();
+      if (pos && pos.column !== undefined && pos.line !== undefined) {
+        focus({
+          column: pos.column,
+          line: pos.line,
+          parentPath: element.parentPath,
+          path: element.path,
+        });
+      }
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1 px-3 py-1.5 border-b border-neutral-800 bg-neutral-900/50">
+      <span className="text-xs text-neutral-400 mr-2">
+        {selectedCount} selected
+      </span>
+
+      <IconButton
+        actionId="scenepanel_batch_selectall"
+        icon={EyeOpenIcon}
+        label="Show Selected"
+        onClick={showSelectedElements}
+        size="xs"
+      />
+      <IconButton
+        actionId="scenepanel_batch_hide"
+        icon={EyeClosedIcon}
+        label="Hide Selected"
+        onClick={hideSelectedElements}
+        size="xs"
+      />
+      <IconButton
+        actionId="scenepanel_batch_togglevisibility"
+        icon={EyeOpenIcon}
+        label="Toggle Visibility"
+        onClick={toggleSelectedElementsHidden}
+        size="xs"
+      />
+
+      <div className="w-px h-4 bg-neutral-700 mx-1" />
+
+      <IconButton
+        actionId="scenepanel_batch_lock"
+        icon={LockClosedIcon}
+        label="Lock Selected"
+        onClick={lockSelectedElements}
+        size="xs"
+      />
+      <IconButton
+        actionId="scenepanel_batch_unlock"
+        icon={LockOpen1Icon}
+        label="Unlock Selected"
+        onClick={unlockSelectedElements}
+        size="xs"
+      />
+      <IconButton
+        actionId="scenepanel_batch_togglelock"
+        icon={LockOpen1Icon}
+        label="Toggle Lock"
+        onClick={toggleSelectedElementsLocked}
+        size="xs"
+      />
+
+      <div className="w-px h-4 bg-neutral-700 mx-1" />
+
+      <IconButton
+        actionId="scenepanel_batch_duplicate"
+        icon={PlusIcon}
+        label="Duplicate Selected"
+        onClick={handleDuplicate}
+        size="xs"
+      />
+      <IconButton
+        actionId="scenepanel_batch_delete"
+        icon={TrashIcon}
+        label="Delete Selected"
+        onClick={handleDelete}
+        size="xs"
+        className="text-red-400 hover:text-red-300"
+      />
+
+      <div className="flex-1" />
+
+      <IconButton
+        actionId="scenepanel_batch_clear"
+        icon={Crosshair1Icon}
+        label="Clear Selection"
+        onClick={clearSelection}
+        size="xs"
+      />
+    </div>
+  );
+}
+
+function VisibilityFilterButton() {
+  const visibleFilter = useSceneElementState((store) => store.visibleFilter);
+  const setVisibleFilter = useSceneElementState((store) => store.setVisibleFilter);
+
+  const nextFilter = () => {
+    switch (visibleFilter) {
+      case "all":
+        return "visible";
+      case "visible":
+        return "hidden";
+      case "hidden":
+        return "all";
+    }
+  };
+
+  return (
+    <IconButton
+      actionId="scenepanel_filter_visibility"
+      icon={
+        visibleFilter === "all"
+          ? EyeOpenIcon
+          : visibleFilter === "visible"
+            ? EyeOpenIcon
+            : EyeClosedIcon
+      }
+      isSelected={visibleFilter !== "all"}
+      label={`Filter: ${visibleFilter}`}
+      onClick={() => setVisibleFilter(nextFilter())}
+      size="sm"
+    />
+  );
+}
+
 function SceneContents() {
   const { enteredComponent, exitComponent, exportName, path, redo, undo } =
     useEditor();
   const [filter, setFilter] = useState<string | undefined>();
+  const clearSelection = useSceneElementState((store) => store.clearSelection);
+
+  useEffect(() => {
+    clearSelection();
+  }, [path, exportName, clearSelection]);
 
   return (
     <div className="flex h-full flex-shrink flex-col">
@@ -239,6 +422,8 @@ function SceneContents() {
             onChange={setFilter}
           />
           <div className="w-1 flex-shrink-0" />
+          <VisibilityFilterButton />
+          <div className="w-1 flex-shrink-0" />
           {enteredComponent && (
             <IconButton
               actionId="scenepanel_component_exit"
@@ -251,6 +436,8 @@ function SceneContents() {
           <LiveEditPropsButton />
           <AssetsDrawerButton />
         </div>
+
+        <BatchActionsBar />
 
         <ScrollContainer>
           <ReactErrorBoundary
@@ -345,9 +532,50 @@ function JsxElements({
     path,
   });
 
+  const visibleFilter = useSceneElementState((store) => store.visibleFilter);
+  const { getElementState } = useSceneElementState();
+
+  function filterByVisibility(element: JsxElementPositions): boolean {
+    if (visibleFilter === "all") return true;
+
+    const state = getElementState({
+      column: element.column,
+      line: element.line,
+      parentPath: element.parentPath,
+      path: element.parentPath,
+    });
+
+    if (visibleFilter === "visible") return !state.hidden;
+    if (visibleFilter === "hidden") return state.hidden;
+
+    return true;
+  }
+
+  function anyChildMatchesVisibility(
+    elements: JsxElementPositions[],
+  ): boolean {
+    return elements.some((element) => {
+      const selfMatches = filterByVisibility(element);
+      const childMatches = anyChildMatchesVisibility(element.children);
+      return selfMatches || childMatches;
+    });
+  }
+
+  if (!scene) {
+    return null;
+  }
+
   return (
     <>
-      {scene?.sceneObjects.map((element) => {
+      {scene.sceneObjects.map((element) => {
+        const shouldShow =
+          filterByVisibility(element) ||
+          anyChildMatchesVisibility(element.children);
+
+        if (!shouldShow) {
+          return null;
+        }
+
         return (
           <JsxElementButton
             element={element}
@@ -359,6 +587,112 @@ function JsxElements({
         );
       })}
     </>
+  );
+}
+
+function SelectionCheckbox({
+  element,
+  onClick,
+}: {
+  element: JsxElementPositions;
+  onClick: (e: React.MouseEvent) => void;
+}) {
+  const { isElementSelected } = useSceneElementState();
+  const isSelected = isElementSelected({
+    column: element.column,
+    line: element.line,
+    parentPath: element.parentPath,
+    path: element.parentPath,
+  });
+
+  return (
+    <div
+      onClick={onClick}
+      className="w-4 h-4 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded"
+    >
+      <div
+        className={cn([
+          "w-3 h-3 border rounded-sm transition-colors",
+          isSelected
+            ? "bg-blue-500 border-blue-400"
+            : "border-neutral-600 hover:border-neutral-400",
+        ])}
+      >
+        {isSelected && (
+          <svg
+            className="w-3 h-3 text-white"
+            viewBox="0 0 12 12"
+            fill="none"
+          >
+            <path
+              d="M2 6L4.5 8.5L10 3"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function VisibilityToggle({ element }: { element: JsxElementPositions }) {
+  const { getElementState, toggleElementHidden } = useSceneElementState();
+  const state = getElementState({
+    column: element.column,
+    line: element.line,
+    parentPath: element.parentPath,
+    path: element.parentPath,
+  });
+
+  return (
+    <IconButton
+      actionId="scenepanel_element_togglevisibility"
+      icon={state.hidden ? EyeClosedIcon : EyeOpenIcon}
+      label={state.hidden ? "Show Element" : "Hide Element"}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleElementHidden({
+          column: element.column,
+          line: element.line,
+          parentPath: element.parentPath,
+          path: element.parentPath,
+        });
+      }}
+      size="xs"
+      className={state.hidden ? "text-neutral-500" : "text-neutral-400"}
+    />
+  );
+}
+
+function LockToggle({ element }: { element: JsxElementPositions }) {
+  const { getElementState, toggleElementLocked } = useSceneElementState();
+  const state = getElementState({
+    column: element.column,
+    line: element.line,
+    parentPath: element.parentPath,
+    path: element.parentPath,
+  });
+
+  return (
+    <IconButton
+      actionId="scenepanel_element_togglelock"
+      icon={state.locked ? LockClosedIcon : LockOpen1Icon}
+      label={state.locked ? "Unlock Element" : "Lock Element"}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleElementLocked({
+          column: element.column,
+          line: element.line,
+          parentPath: element.parentPath,
+          path: element.parentPath,
+        });
+      }}
+      size="xs"
+      className={state.locked ? "text-amber-400" : "text-neutral-400"}
+    />
   );
 }
 
@@ -375,11 +709,35 @@ function JsxElementButton({
 }) {
   const { focus, jumpTo, navigateTo } = useScene();
   const { deleteComponent, move, target } = useEditor();
-  const selected =
+  const {
+    clearSelection,
+    getElementState,
+    getSelectedElements,
+    isElementSelected,
+    lastSelected,
+    selectElement,
+  } = useSceneElementState();
+
+  const singleSelected =
     !!target &&
     target.column === element.column &&
     target.line === element.line &&
     target.parentPath === element.parentPath;
+
+  const multiSelected = isElementSelected({
+    column: element.column,
+    line: element.line,
+    parentPath: element.parentPath,
+    path: element.parentPath,
+  });
+
+  const elementState = getElementState({
+    column: element.column,
+    line: element.line,
+    parentPath: element.parentPath,
+    path: element.parentPath,
+  });
+
   const showExpander =
     element.type === "custom" && element.exportName && element.path;
   const [isUserExpanded, setIsExpanded] = useState(false);
@@ -399,10 +757,43 @@ function JsxElementButton({
   }
 
   useEffect(() => {
-    if (selected) {
+    if (singleSelected) {
       ref.current?.scrollIntoView({ block: "nearest" });
     }
-  }, [selected]);
+  }, [singleSelected]);
+
+  const handleSelection = (e: React.MouseEvent, mode: "click" | "checkbox") => {
+    const elementIdentifier = {
+      column: element.column,
+      line: element.line,
+      parentPath: element.parentPath,
+      path: element.parentPath,
+    };
+
+    if (mode === "checkbox") {
+      e.stopPropagation();
+      selectElement(elementIdentifier, "toggle");
+    } else if (e.ctrlKey || e.metaKey) {
+      e.stopPropagation();
+      selectElement(elementIdentifier, "toggle");
+    } else if (e.shiftKey && lastSelected) {
+      e.stopPropagation();
+      selectElement(elementIdentifier, "add");
+    } else {
+      const selectedCount = getSelectedElements().length;
+      if (selectedCount > 1 && !multiSelected) {
+        clearSelection();
+      }
+      selectElement(elementIdentifier, "replace");
+    }
+
+    focus({
+      column: element.column,
+      line: element.line,
+      parentPath: element.parentPath,
+      path: "path" in element ? element.path || "" : "",
+    });
+  };
 
   useEffect(() => {
     if (!ref.current) {
@@ -493,21 +884,15 @@ function JsxElementButton({
           className={cn([
             match === false && "hidden",
             match === "child" && "opacity-50",
-            selected
+            elementState.hidden && "opacity-40",
+            multiSelected || singleSelected
               ? "border-l-blue-400 bg-white/5 text-blue-400"
               : "text-neutral-400 hover:bg-white/5 active:bg-white/10",
             "group relative flex cursor-default items-center gap-1 border-l-2 border-transparent px-3 py-1.5 text-left text-sm -outline-offset-1",
           ])}
           doublePressActionId="scenepanel_component_open"
           onDoublePress={navigateTo}
-          onPress={() => {
-            focus({
-              column: element.column,
-              line: element.line,
-              parentPath: element.parentPath,
-              path: "path" in element ? element.path || "" : "",
-            });
-          }}
+          onMouseDown={(e) => handleSelection(e, "click")}
           pressActionId="scenepanel_element_focus"
           ref={ref}
           style={{ paddingLeft: level === 1 ? 13 : level * 13 }}
@@ -527,6 +912,12 @@ function JsxElementButton({
               ])}
             />
           )}
+
+          <SelectionCheckbox
+            element={element}
+            onClick={(e) => handleSelection(e, "checkbox")}
+          />
+
           {showExpander ? (
             <IconButton
               actionId={
@@ -534,7 +925,7 @@ function JsxElementButton({
                   ? "scenepanel_element_collapse"
                   : "scenepanel_element_expand"
               }
-              className="-my-1 -ml-2"
+              className="-my-1"
               color="inherit"
               icon={isExpanded ? CaretDownIcon : CaretRightIcon}
               label={isExpanded ? "Hide Child Elements" : "View Child Elements"}
@@ -550,17 +941,21 @@ function JsxElementButton({
             <span className="w-[15px] flex-shrink-0" />
           )}
 
-          <span className="overflow-hidden text-ellipsis whitespace-nowrap pr-0.5">
+          <span className="overflow-hidden text-ellipsis whitespace-nowrap pr-0.5 flex-1">
             {element.name}
           </span>
 
           <div
             className={cn([
               "flex-shrink-0",
-              selected ? "opacity-100" : "absolute opacity-0",
+              multiSelected || singleSelected
+                ? "opacity-100"
+                : "absolute opacity-0",
               "-my-1 -mr-0.5 ml-auto flex items-center focus-within:static focus-within:opacity-100 group-hover:static group-hover:opacity-100",
             ])}
           >
+            <VisibilityToggle element={element} />
+            <LockToggle element={element} />
             <RenderActions {...element} />
             <IconButton
               actionId="scenepanel_element_delete"
