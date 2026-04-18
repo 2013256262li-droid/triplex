@@ -28,6 +28,7 @@ interface DiagnosticsState {
   addDiagnostic: (diagnostic: Omit<Diagnostic, "id">) => void;
   removeDiagnostic: (id: string) => void;
   clearAll: () => void;
+  clearBySource: (source: string) => void;
   selectDiagnostic: (id: string | null) => void;
   togglePanel: () => void;
   openPanel: () => void;
@@ -72,6 +73,7 @@ export const useDiagnostics = create<DiagnosticsState>((set) => ({
 
       return {
         diagnostics: [newDiagnostic, ...state.diagnostics],
+        isPanelOpen: diagnostic.severity === "error" ? true : state.isPanelOpen,
       };
     });
   },
@@ -88,6 +90,25 @@ export const useDiagnostics = create<DiagnosticsState>((set) => ({
     set({
       diagnostics: [],
       selectedDiagnosticId: null,
+    });
+  },
+
+  clearBySource: (source: string) => {
+    set((state) => {
+      const remaining = state.diagnostics.filter(
+        (d) =>
+          d.source !== source ||
+          d.type === "unrecoverable",
+      );
+      const remainingIds = remaining.map((d) => d.id);
+      return {
+        diagnostics: remaining,
+        selectedDiagnosticId:
+          state.selectedDiagnosticId &&
+          !remainingIds.includes(state.selectedDiagnosticId)
+            ? null
+            : state.selectedDiagnosticId,
+      };
     });
   },
 

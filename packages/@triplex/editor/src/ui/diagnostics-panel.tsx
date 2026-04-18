@@ -10,7 +10,7 @@ import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
 } from "@radix-ui/react-icons";
-import { compose, on, send, type ClientSendEventData } from "@triplex/bridge/host";
+import { compose, on, type ClientSendEventData } from "@triplex/bridge/host";
 import { useTelemetry } from "@triplex/ux";
 import { useEffect, useRef } from "react";
 import { IconButton } from "../ds/button";
@@ -22,6 +22,7 @@ import {
   useDiagnostics,
   useDiagnosticsCounts,
 } from "../stores/diagnostics";
+import { useEditor } from "../stores/editor";
 import { useScene } from "../stores/scene";
 import { IDELink } from "../util/ide";
 
@@ -244,7 +245,8 @@ function DiagnosticsList({
 
 function DiagnosticsBridge() {
   const addDiagnostic = useDiagnostics((store) => store.addDiagnostic);
-  const removeDiagnostic = useDiagnostics((store) => store.removeDiagnostic);
+  const clearBySource = useDiagnostics((store) => store.clearBySource);
+  const { path } = useEditor();
 
   useEffect(() => {
     return compose([
@@ -267,15 +269,12 @@ function DiagnosticsBridge() {
   useEffect(() => {
     return compose([
       on("component-rendered", () => {
-        const existingDiagnostics = useDiagnostics.getState().diagnostics;
-        existingDiagnostics.forEach((d) => {
-          if (d.type !== "unrecoverable") {
-            removeDiagnostic(d.id);
-          }
-        });
+        if (path) {
+          clearBySource(path);
+        }
       }),
     ]);
-  }, [removeDiagnostic]);
+  }, [path, clearBySource]);
 
   return null;
 }
