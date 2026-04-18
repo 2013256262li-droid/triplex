@@ -8,6 +8,7 @@ import {
   Cross2Icon,
   CubeIcon,
   DashboardIcon,
+  ExclamationTriangleIcon,
   PlusIcon,
 } from "@radix-ui/react-icons";
 import { useEvent } from "@triplex/lib";
@@ -17,6 +18,7 @@ import { IconButton } from "../ds/button";
 import { cn } from "../ds/cn";
 import { Pressable } from "../ds/pressable";
 import { useEditor } from "../stores/editor";
+import { useDiagnostics, useDiagnosticsCounts } from "../stores/diagnostics";
 import { useOverlayStore } from "../stores/overlay";
 import { useScene } from "../stores/scene";
 import { useLazySubscription } from "../util/ws";
@@ -170,6 +172,10 @@ export function FileTabs() {
   const lastAvailableTab = projectState.at(-1);
   const playState = useScene((store) => store.playState);
   const telemetry = useTelemetry();
+  const isDiagnosticsOpen = useDiagnostics((store) => store.isPanelOpen);
+  const toggleDiagnostics = useDiagnostics((store) => store.togglePanel);
+  const { errorCount, warningCount } = useDiagnosticsCounts();
+  const hasIssues = errorCount > 0 || warningCount > 0;
 
   const openLastTab = useEvent(() => {
     const closedTab = previouslyClosedTabs.current.pop();
@@ -298,6 +304,31 @@ export function FileTabs() {
           label="New File"
           onClick={newFile}
         />
+      </div>
+
+      <div className="flex items-center gap-1 border-l border-neutral-800 pl-1.5">
+        <div className="relative">
+          <IconButton
+            actionId="tabbar_problems_toggle"
+            icon={ExclamationTriangleIcon}
+            isSelected={isDiagnosticsOpen}
+            label={
+              hasIssues
+                ? `${errorCount} error(s), ${warningCount} warning(s)`
+                : "No problems"
+            }
+            onClick={() => {
+              toggleDiagnostics();
+              telemetry.event("tabbar_problems_toggle");
+            }}
+            size="md"
+          />
+          {hasIssues && (
+            <div className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-medium text-white">
+              {errorCount > 0 ? errorCount : warningCount}
+            </div>
+          )}
+        </div>
       </div>
     </nav>
   );

@@ -10,7 +10,7 @@ import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
 } from "@radix-ui/react-icons";
-import { compose, on, type ClientSendEventData } from "@triplex/bridge/host";
+import { compose, on, send, type ClientSendEventData } from "@triplex/bridge/host";
 import { useTelemetry } from "@triplex/ux";
 import { useEffect, useRef } from "react";
 import { IconButton } from "../ds/button";
@@ -22,6 +22,7 @@ import {
   useDiagnostics,
   useDiagnosticsCounts,
 } from "../stores/diagnostics";
+import { useScene } from "../stores/scene";
 import { IDELink } from "../util/ide";
 
 function getSeverityIcon(severity: Diagnostic["severity"]) {
@@ -61,12 +62,32 @@ function DiagnosticItem({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const telemetry = useTelemetry();
+  const scene = useScene();
 
   useEffect(() => {
     if (isSelected && ref.current) {
       ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
   }, [isSelected]);
+
+  useEffect(() => {
+    if (isSelected && diagnostic.source && diagnostic.line && diagnostic.column) {
+      scene.focus({
+        column: diagnostic.column,
+        line: diagnostic.line,
+        parentPath: diagnostic.source,
+        path: diagnostic.source,
+      });
+
+      scene.jumpTo({
+        column: diagnostic.column,
+        line: diagnostic.line,
+        path: diagnostic.source,
+      });
+
+      telemetry.event("diagnosticspanel_item_focus_scene");
+    }
+  }, [isSelected, diagnostic, scene, telemetry]);
 
   return (
     <Pressable
@@ -223,6 +244,7 @@ function DiagnosticsList({
 
 function DiagnosticsBridge() {
   const addDiagnostic = useDiagnostics((store) => store.addDiagnostic);
+  const removeDiagnostic = useDiagnostics((store) => store.removeDiagnostic);
 
   useEffect(() => {
     return compose([
@@ -241,6 +263,19 @@ function DiagnosticsBridge() {
       }),
     ]);
   }, [addDiagnostic]);
+
+  useEffect(() => {
+    return compose([
+      on("component-rendered", () => {
+        const existingDiagnostics = useDiagnostics.getState().diagnostics;
+        existingDiagnostics.forEach((d) => {
+          if (d.type !== "unrecoverable") {
+            removeDiagnostic(d.id);
+          }
+        });
+      }),
+    ]);
+  }, [removeDiagnostic]);
 
   return null;
 }
