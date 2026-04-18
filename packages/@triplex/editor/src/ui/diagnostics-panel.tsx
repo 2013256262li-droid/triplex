@@ -290,14 +290,11 @@ export function DiagnosticsPanel() {
   const { errorCount, warningCount, infoCount, totalCount } =
     useDiagnosticsCounts();
 
-  if (!isPanelOpen) {
-    return <DiagnosticsBridge />;
-  }
-
   return (
     <>
       <DiagnosticsBridge />
-      <div className="pointer-events-auto fixed bottom-0 left-0 right-0 z-50 flex h-64 flex-col overflow-hidden border-t border-neutral-800 bg-neutral-900/[98%] shadow-2xl">
+      {isPanelOpen && (
+        <div className="pointer-events-auto fixed bottom-0 left-0 right-0 z-50 flex h-64 flex-col overflow-hidden border-t border-neutral-800 bg-neutral-900/[98%] shadow-2xl">
         <div className="flex items-center gap-2 border-b border-neutral-800 px-3 py-1.5">
           <div className="flex items-center gap-1.5 text-sm font-medium text-neutral-300">
             <ExclamationTriangleIcon />
@@ -357,6 +354,7 @@ export function DiagnosticsPanel() {
           onSelect={selectDiagnostic}
         />
       </div>
+      )}
     </>
   );
 }
