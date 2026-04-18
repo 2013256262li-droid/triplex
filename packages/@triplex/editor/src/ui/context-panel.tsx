@@ -116,16 +116,19 @@ function SelectedSceneObjectPanel({
     transformProps.includes(p.name),
   );
 
+  const isDefaultValue = (propName: string, value: unknown): boolean => {
+    if (!Array.isArray(value)) {
+      return false;
+    }
+    if (propName === "scale") {
+      return value.every((v) => v === 1);
+    }
+    return value.every((v) => v === 0);
+  };
+
   const resetTransform = (propName: string) => {
     const defaultValue =
       propName === "scale" ? [1, 1, 1] : [0, 0, 0];
-    setPropValue({
-      column: target.column,
-      line: target.line,
-      path: target.parentPath,
-      propName,
-      propValue: undefined,
-    });
     persistPropValue({
       column: target.column,
       line: target.line,
@@ -147,9 +150,7 @@ function SelectedSceneObjectPanel({
     const hasValue =
       value !== undefined &&
       value !== null &&
-      (Array.isArray(value)
-        ? value.some((v) => v !== 0 && v !== 1)
-        : true);
+      (isTransformProp ? !isDefaultValue(prop.name, value) : true);
 
     return (
       <div key={`${prop.name}${column}${line}`}>
