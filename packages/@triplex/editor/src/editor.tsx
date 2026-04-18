@@ -14,6 +14,7 @@ import { useScene } from "./stores/scene";
 import { AssetsDrawer } from "./ui/assets-drawer";
 import { ContextPanel } from "./ui/context-panel";
 import { ControlsMenu } from "./ui/controls-menu";
+import { DiagnosticsPanel } from "./ui/diagnostics-panel";
 import { ErrorOverlay } from "./ui/error-overlay";
 import { FileTabs } from "./ui/file-tabs";
 import { ScenePanel } from "./ui/scene-panel";
@@ -38,9 +39,9 @@ export function EditorFrame() {
       className={cn([
         ["win32", "darwin"].includes(window.triplex.platform)
           ? // On windows/macOS show the menu bar
-            "grid-rows-[2rem_2.25rem_auto]"
+          "grid-rows-[2rem_2.25rem_auto]"
           : // On linux hide the menu bar
-            "grid-rows-[0rem_2.25rem_auto]",
+          "grid-rows-[0rem_2.25rem_auto]",
         "fixed inset-0 grid select-none grid-cols-[16rem_auto_16rem] bg-gradient-to-b from-white/5 to-neutral-900",
       ])}
     >
@@ -75,6 +76,7 @@ export function EditorFrame() {
 
           <AssetsDrawer />
           <ErrorOverlay />
+          <DiagnosticsPanel />
         </>
       )}
 
