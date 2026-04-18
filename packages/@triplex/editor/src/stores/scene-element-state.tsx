@@ -41,7 +41,10 @@ interface SceneElementStore {
   visibleFilter: "all" | "visible" | "hidden";
   searchQuery: string;
 
+  clearElementState(element: SceneElementIdentifier): void;
   clearSelection(): void;
+  cleanupStaleElements(currentElements: JsxElementPositions[]): void;
+  deselectElement(element: SceneElementIdentifier): void;
   getElementState(element: SceneElementIdentifier): SceneElementState;
   getSelectedElements(): SceneElementIdentifier[];
   hasHiddenElements(): boolean;
@@ -77,11 +80,32 @@ interface SceneElementStore {
   ): void;
 }
 
+function flattenElements(
+  elements: JsxElementPositions[],
+): JsxElementPositions[] {
+  const result: JsxElementPositions[] = [];
+  for (const el of elements) {
+    result.push(el);
+    if (el.children.length > 0) {
+      result.push(...flattenElements(el.children));
+    }
+  }
+  return result;
+}
+
 export const useSceneElementState = create<SceneElementStore>((set, get) => ({
   elements: {},
   lastSelected: null,
   visibleFilter: "all",
   searchQuery: "",
+
+  clearElementState(element: SceneElementIdentifier) {
+    const key = buildElementKey(element);
+    const { elements } = get();
+    const nextElements = { ...elements };
+    delete nextElements[key];
+    set({ elements: nextElements });
+  },
 
   clearSelection() {
     const { elements } = get();
@@ -92,6 +116,47 @@ export const useSceneElementState = create<SceneElementStore>((set, get) => ({
     }
 
     set({ elements: nextElements, lastSelected: null });
+  },
+
+  cleanupStaleElements(currentElements: JsxElementPositions[]) {
+    const { elements } = get();
+    const flatElements = flattenElements(currentElements);
+    const currentKeys = new Set(
+      flatElements.map((el) =>
+        buildElementKeyFromParts(
+          el.parentPath,
+          el.line,
+          el.column,
+          el.parentPath,
+        ),
+      ),
+    );
+
+    const nextElements: Record<string, SceneElementState> = {};
+    for (const [key, state] of Object.entries(elements)) {
+      if (currentKeys.has(key)) {
+        nextElements[key] = state;
+      }
+    }
+
+    set({ elements: nextElements });
+  },
+
+  deselectElement(element: SceneElementIdentifier) {
+    const key = buildElementKey(element);
+    const { elements, lastSelected } = get();
+    const nextElements = { ...elements };
+
+    if (nextElements[key]) {
+      nextElements[key] = { ...nextElements[key], selected: false };
+    }
+
+    const lastSelectedKey = lastSelected
+      ? buildElementKey(lastSelected)
+      : null;
+    const newLastSelected = lastSelectedKey === key ? null : lastSelected;
+
+    set({ elements: nextElements, lastSelected: newLastSelected });
   },
 
   getElementState(element: SceneElementIdentifier): SceneElementState {
@@ -193,19 +258,6 @@ export const useSceneElementState = create<SceneElementStore>((set, get) => ({
         lastSelected: !isCurrentlySelected ? element : lastSelected,
       });
     } else if (mode === "range" && allElements && lastSelected) {
-      function flattenElements(
-        els: JsxElementPositions[],
-      ): JsxElementPositions[] {
-        const result: JsxElementPositions[] = [];
-        for (const el of els) {
-          result.push(el);
-          if (el.children.length > 0) {
-            result.push(...flattenElements(el.children));
-          }
-        }
-        return result;
-      }
-
       const flatElements = flattenElements(allElements);
       const lastIndex = flatElements.findIndex(
         (el) =>
@@ -417,6 +469,7 @@ export const useSceneElementState = create<SceneElementStore>((set, get) => ({
     const selectedElements = get().getSelectedElements();
     for (const element of selectedElements) {
       deleteFn(element);
+      get().clearElementState(element);
     }
     get().clearSelection();
   },
