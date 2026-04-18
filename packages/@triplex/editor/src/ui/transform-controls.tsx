@@ -137,6 +137,20 @@ export function TransformControls() {
   }, []);
 
   const triggerExtensionPoint = (id: string) => {
+    switch (id) {
+      case "none":
+      case "translate":
+      case "rotate":
+      case "scale":
+        setTransformMode(id);
+        break;
+      case "transformlocal":
+        setSpaceMode("local");
+        break;
+      case "transformworld":
+        setSpaceMode("world");
+        break;
+    }
     send("extension-point-triggered", { id, scope: "scene" });
   };
 

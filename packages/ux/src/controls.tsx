@@ -123,6 +123,18 @@ export function ButtonGroupControl({
 }: ControlProps<ButtonGroupControl>) {
   const [selected, setSelected] = useState(control.defaultSelected);
 
+  useEffect(() => {
+    return on("extension-point-triggered", (eventData) => {
+      const button = control.buttons.find((b) => b.id === eventData.id);
+
+      if (!button) {
+        return;
+      }
+
+      setSelected(button.id);
+    });
+  }, [control.buttons]);
+
   return (
     <>
       {control.buttons.map((button) =>
