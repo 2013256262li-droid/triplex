@@ -4,11 +4,18 @@
  * This repository utilizes multiple licenses across different directories. To
  * see this files license find the nearest LICENSE file up the source tree.
  */
-import { Cross2Icon, EraserIcon } from "@radix-ui/react-icons";
+import { Cross2Icon, EraserIcon, ResetIcon } from "@radix-ui/react-icons";
 import { send } from "@triplex/bridge/host";
 import { useScreenView } from "@triplex/ux";
-import { Suspense, useDeferredValue, useEffect, useState } from "react";
+import {
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { IconButton } from "../ds/button";
+import { cn } from "../ds/cn";
 import { ExternalLink } from "../ds/external-link";
 import { ScrollContainer } from "../ds/scroll-container";
 import { PanelSkeleton } from "../ds/skeleton";
@@ -22,6 +29,57 @@ import { PropField } from "./prop-field";
 import { PropInput, PropTagContext } from "./prop-input";
 import { ProviderConfig } from "./provider-config";
 import { StringInput } from "./string-input";
+import { TransformControls } from "./transform-controls";
+
+function StatusBadge({
+  children,
+  variant = "default",
+}: {
+  children: ReactNode;
+  variant?: "default" | "selected" | "info" | "warning";
+}) {
+  return (
+    <span
+      className={cn([
+        "inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium",
+        variant === "selected" && "bg-blue-500/20 text-blue-400",
+        variant === "info" && "bg-neutral-700 text-neutral-300",
+        variant === "warning" && "bg-orange-500/20 text-orange-400",
+        variant === "default" && "bg-neutral-800 text-neutral-400",
+      ])}
+    >
+      {children}
+    </span>
+  );
+}
+
+function TransformSectionHeader({
+  title,
+  onReset,
+  hasValue,
+}: {
+  title: string;
+  onReset?: () => void;
+  hasValue?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between px-4 pt-3 pb-1">
+      <span className="text-xs font-medium text-neutral-500 uppercase tracking-wider">
+        {title}
+      </span>
+      {onReset && hasValue && (
+        <IconButton
+          actionId="contextpanel_transform_reset"
+          className="-my-1"
+          icon={ResetIcon}
+          label={`Reset ${title}`}
+          onClick={onReset}
+          size="xs"
+        />
+      )}
+    </div>
+  );
+}
 
 function SelectedSceneObjectPanel({
   filter,
@@ -53,16 +111,119 @@ function SelectedSceneObjectPanel({
     };
   }, [data?.props]);
 
+  const transformProps = ["position", "rotation", "scale"];
+  const hasTransformProps = data?.props.some((p) =>
+    transformProps.includes(p.name),
+  );
+
+  const resetTransform = (propName: string) => {
+    const defaultValue =
+      propName === "scale" ? [1, 1, 1] : [0, 0, 0];
+    setPropValue({
+      column: target.column,
+      line: target.line,
+      path: target.parentPath,
+      propName,
+      propValue: undefined,
+    });
+    persistPropValue({
+      column: target.column,
+      line: target.line,
+      path: target.parentPath,
+      propName,
+      propValue: defaultValue,
+    });
+  };
+
+  const renderProp = (prop: typeof data.props[0]) => {
+    if (!prop.name.toLowerCase().includes(filter?.toLowerCase() || "")) {
+      return null;
+    }
+
+    const column = "column" in prop ? prop.column : -1;
+    const line = "line" in prop ? prop.line : -1;
+    const value = "value" in prop ? prop.value : prop.defaultValue?.value;
+    const isTransformProp = transformProps.includes(prop.name);
+    const hasValue =
+      value !== undefined &&
+      value !== null &&
+      (Array.isArray(value)
+        ? value.some((v) => v !== 0 && v !== 1)
+        : true);
+
+    return (
+      <div key={`${prop.name}${column}${line}`}>
+        {isTransformProp && (
+          <TransformSectionHeader
+            hasValue={hasValue}
+            onReset={() => resetTransform(prop.name)}
+            title={prop.name}
+          />
+        )}
+        <PropField
+          description={prop.description}
+          htmlFor={prop.name}
+          label={prop.name}
+          labelAlignment={prop.kind === "tuple" ? "start" : "center"}
+          tags={prop.tags}
+        >
+          <PropTagContext.Provider value={prop.tags}>
+            <PropInput
+              column={column}
+              line={line}
+              name={prop.name}
+              onChange={(value) => {
+                setPropValue({
+                  column: target.column,
+                  line: target.line,
+                  path: target.parentPath,
+                  propName: prop.name,
+                  propValue: value,
+                });
+              }}
+              onConfirm={(value) => {
+                persistPropValue({
+                  column: target.column,
+                  line: target.line,
+                  path: target.parentPath,
+                  propName: prop.name,
+                  propValue: value,
+                });
+              }}
+              path={target.parentPath}
+              prop={Object.assign({}, prop, { value })}
+              required={prop.required}
+            />
+          </PropTagContext.Provider>
+        </PropField>
+      </div>
+    );
+  };
+
+  const transformPropsList = data?.props.filter((p) =>
+    transformProps.includes(p.name),
+  );
+  const otherProps = data?.props.filter(
+    (p) => !transformProps.includes(p.name),
+  );
+
   return (
     <>
       <h2
-        className="px-4 pt-3 text-sm font-medium text-neutral-300"
+        className="flex items-center justify-between px-4 pt-3 text-sm font-medium text-neutral-300"
         data-testid="context-panel-heading"
       >
-        <div className="overflow-hidden text-ellipsis">{data?.name}</div>
+        <div className="flex items-center gap-2 overflow-hidden">
+          <div className="overflow-hidden text-ellipsis">{data?.name}</div>
+          {data && (
+            <StatusBadge variant="selected">
+              Ln {target.line}, Col {target.column}
+            </StatusBadge>
+          )}
+        </div>
       </h2>
 
-      <div className="-mt-0.5 mb-2.5 px-4">
+      <div className="-mt-0.5 mb-2.5 flex flex-wrap items-center gap-1 px-4">
         <IDELink
           actionId="contextpanel_element_usage"
           column={target.column}
@@ -74,8 +235,7 @@ function SelectedSceneObjectPanel({
 
         {data?.type === "custom" && data.path && (
           <>
-            <span className="mx-1.5 text-xs text-neutral-400">•</span>
-
+            <span className="mx-0.5 text-xs text-neutral-500">•</span>
             <IDELink
               actionId="contextpanel_element_source"
               column={1}
@@ -89,6 +249,8 @@ function SelectedSceneObjectPanel({
       </div>
 
       <div className="h-[1px] flex-shrink-0 bg-neutral-800" />
+
+      {hasTransformProps && <TransformControls />}
 
       {data && data.props.length > 0 && (
         <div className="px-3 py-2">
@@ -109,55 +271,13 @@ function SelectedSceneObjectPanel({
           </div>
         )}
 
-        {data?.props.map((prop) => {
-          if (!prop.name.toLowerCase().includes(filter?.toLowerCase() || "")) {
-            return null;
-          }
+        {transformPropsList?.map(renderProp)}
 
-          const column = "column" in prop ? prop.column : -1;
-          const line = "line" in prop ? prop.line : -1;
-          const value = "value" in prop ? prop.value : prop.defaultValue?.value;
+        {otherProps && otherProps.length > 0 && transformPropsList && transformPropsList.length > 0 && (
+          <div className="mx-4 my-2 h-[1px] bg-neutral-800" />
+        )}
 
-          return (
-            <PropField
-              description={prop.description}
-              htmlFor={prop.name}
-              key={`${prop.name}${column}${line}`}
-              label={prop.name}
-              labelAlignment={prop.kind === "tuple" ? "start" : "center"}
-              tags={prop.tags}
-            >
-              <PropTagContext.Provider value={prop.tags}>
-                <PropInput
-                  column={column}
-                  line={line}
-                  name={prop.name}
-                  onChange={(value) => {
-                    setPropValue({
-                      column: target.column,
-                      line: target.line,
-                      path: target.parentPath,
-                      propName: prop.name,
-                      propValue: value,
-                    });
-                  }}
-                  onConfirm={(value) => {
-                    persistPropValue({
-                      column: target.column,
-                      line: target.line,
-                      path: target.parentPath,
-                      propName: prop.name,
-                      propValue: value,
-                    });
-                  }}
-                  path={target.parentPath}
-                  prop={Object.assign({}, prop, { value })}
-                  required={prop.required}
-                />
-              </PropTagContext.Provider>
-            </PropField>
-          );
-        })}
+        {otherProps?.map(renderProp)}
         <div className="h-1" />
       </ScrollContainer>
     </>
